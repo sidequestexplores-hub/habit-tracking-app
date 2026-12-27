@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import AuthScreen from './AuthScreen'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
-import WeeklyHabitTracker from './WeeklyHabitTracker'
+import HabitTrackerWorkspace from './HabitTrackerWorkspace'
 
 function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -51,7 +51,7 @@ function App() {
   }
 
   return session
-    ? <WeeklyHabitTracker
+    ? <HabitTrackerWorkspace
         userId={session.user.id}
         userEmail={session.user.email ?? ''}
         displayName={session.user.user_metadata?.full_name as string | undefined}

@@ -5,6 +5,7 @@ import { dateKey } from './habitTypes'
 type MonthlyHabitViewProps = {
   month: Date
   today: Date
+  joinedAt: string
   habits: Habit[]
   checkins: Checkins
   streaks: HabitStreak[]
@@ -14,7 +15,7 @@ type MonthlyHabitViewProps = {
 
 const weekLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
-function MonthlyHabitView({ month, today, habits, checkins, streaks, onMoveMonth, onToggleCheckin }: MonthlyHabitViewProps) {
+function MonthlyHabitView({ month, today, joinedAt, habits, checkins, streaks, onMoveMonth, onToggleCheckin }: MonthlyHabitViewProps) {
   const [selectedDate, setSelectedDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), today.getDate()))
   const year = month.getFullYear()
   const monthIndex = month.getMonth()
@@ -25,6 +26,16 @@ function MonthlyHabitView({ month, today, habits, checkins, streaks, onMoveMonth
   }, [monthIndex, today, year])
   const firstDayOffset = (new Date(year, monthIndex, 1).getDay() + 6) % 7
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
+  const joinedDate = new Date(joinedAt)
+  const joinedKey = dateKey(joinedDate)
+  const monthStartKey = dateKey(new Date(year, monthIndex, 1))
+  const monthEndKey = dateKey(new Date(year, monthIndex, daysInMonth))
+  const todayKey = dateKey(today)
+  const eligibleStartKey = joinedKey > monthStartKey ? joinedKey : monthStartKey
+  const eligibleEndKey = todayKey < monthEndKey ? todayKey : monthEndKey
+  const eligibleDays = eligibleStartKey <= eligibleEndKey
+    ? Math.round((Date.parse(`${eligibleEndKey}T00:00:00Z`) - Date.parse(`${eligibleStartKey}T00:00:00Z`)) / 86400000) + 1
+    : 0
   const calendarDays = useMemo(() => Array.from({ length: Math.ceil((firstDayOffset + daysInMonth) / 7) * 7 }, (_, index) => {
     const day = index - firstDayOffset + 1
     return day > 0 && day <= daysInMonth ? new Date(year, monthIndex, day) : null
@@ -32,14 +43,17 @@ function MonthlyHabitView({ month, today, habits, checkins, streaks, onMoveMonth
   const monthlyHabitProgress = habits.map((habit) => ({
     habit,
     completedDays: calendarDays.filter((date) => (
-      date !== null && (checkins[dateKey(date)]?.includes(habit.id) ?? false)
+      date !== null &&
+      dateKey(date) >= eligibleStartKey &&
+      dateKey(date) <= eligibleEndKey &&
+      (checkins[dateKey(date)]?.includes(habit.id) ?? false)
     )).length,
   }))
   const selectedKey = dateKey(selectedDate)
   const selectedHabits = checkins[selectedKey] ?? []
   const isSelectedFuture = selectedKey > dateKey(today)
   const monthCompletions = Object.entries(checkins).reduce((total, [key, ids]) => (
-    key.startsWith(`${year}-${String(monthIndex + 1).padStart(2, '0')}-`)
+    key >= eligibleStartKey && key <= eligibleEndKey
       ? total + ids.length
       : total
   ), 0)
@@ -74,9 +88,9 @@ function MonthlyHabitView({ month, today, habits, checkins, streaks, onMoveMonth
       <div className="month-trend-panel">
         <div className="month-trend-heading">
           <div><span className="dashboard-kicker">YOUR MONTHLY RHYTHM</span><h3>Habit check-ins</h3></div>
-          <span className="month-trend-total">Full bar = {daysInMonth} days</span>
+          <span className="month-trend-total">{eligibleDays ? `Full bar = ${eligibleDays} eligible days` : 'No eligible days'}</span>
         </div>
-        {monthlyHabitProgress.length ? <div className="month-habit-progress-list" aria-label={`${month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} check-ins by habit`}>
+        {eligibleDays && monthlyHabitProgress.length ? <div className="month-habit-progress-list" aria-label={`${month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} check-ins by habit`}>
           {monthlyHabitProgress.map(({ habit, completedDays }) => (
             <div className="month-habit-progress-row" key={habit.id}>
               <div className="month-habit-progress-name">
@@ -86,17 +100,17 @@ function MonthlyHabitView({ month, today, habits, checkins, streaks, onMoveMonth
               <div
                 className="month-habit-progress-track"
                 role="meter"
-                aria-label={`${habit.name}: ${completedDays} of ${daysInMonth} days`}
+                aria-label={`${habit.name}: ${completedDays} of ${eligibleDays} eligible days`}
                 aria-valuemin={0}
-                aria-valuemax={daysInMonth}
+                aria-valuemax={eligibleDays}
                 aria-valuenow={completedDays}
               >
-                <span style={{ width: `${(completedDays / daysInMonth) * 100}%` }} />
+                <span style={{ width: `${(completedDays / eligibleDays) * 100}%` }} />
               </div>
-              <span className="month-habit-progress-count">{completedDays}<small> / {daysInMonth} days</small></span>
+              <span className="month-habit-progress-count">{completedDays}<small> / {eligibleDays} days</small></span>
             </div>
           ))}
-        </div> : <p className="month-habit-progress-empty">Add a habit to see your monthly progress.</p>}
+        </div> : <p className="month-habit-progress-empty">{habits.length ? 'No eligible days in this month since you joined.' : 'Add a habit to see your monthly progress.'}</p>}
       </div>
       <div className="month-layout">
         <div className="calendar-grid" role="grid" aria-label={month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}>
